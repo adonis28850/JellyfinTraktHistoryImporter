@@ -1,0 +1,26 @@
+# Build outputs
+bin/
+obj/
+publish/
+
+# Build artifacts
+*.dll
+*.pdb
+*.xml.deps.json
+*.csproj.nuget.*.json
+project.assets.json
+project.nuget.cache
+
+# IDE
+.vs/
+*.user
+*.suo
+*.sln.ide
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Zip files (keep only the latest in root)
+**/*.zip
+!Jellyfin.Plugin.TraktHistoryImporter_1.0.0.5.zip

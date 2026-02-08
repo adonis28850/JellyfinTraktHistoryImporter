@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trakt History Importer</title>
+</head>
+<body>
+    <div data-role="page" id="TraktHistoryImporterConfigPage" class="page type-interior pluginConfigurationPage">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="TraktHistoryImporterConfigForm">
+                    <div class="verticalSection">
+                        <div class="sectionTitleContainer flex align-items-center">
+                            <h2 class="sectionTitle">Trakt History Importer</h2>
+                        </div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="HistoryFileUpload">History File</label>
+                            <input id="HistoryFileUpload" type="file" accept=".json" is="emby-input" />
+                            <div class="fieldDescription">Upload your Trakt history.json file</div>
+                        </div>
+
+                        <div id="FileInfo" class="fieldDescription" style="display: none; color: #4caf50;"></div>
+
+                        <input id="HistoryFileContent" type="hidden" value="" />
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="UserId">User</label>
+                            <select id="UserId" name="UserId" is="emby-select" class="emby-select">
+                                <option value="">-- Select User --</option>
+                            </select>
+                            <div class="fieldDescription">Select the user to assign watch history to</div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="MovieLibraryPath">Gelato Movies Path</label>
+                            <input id="MovieLibraryPath" name="MovieLibraryPath" type="text" is="emby-input" required />
+                            <div class="fieldDescription">The Gelato movies folder path (e.g., /tmp/gelato/movies)</div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="TvLibraryPath">Gelato TV Shows Path</label>
+                            <input id="TvLibraryPath" name="TvLibraryPath" type="text" is="emby-input" required />
+                            <div class="fieldDescription">The Gelato TV shows folder path (e.g., /tmp/gelato/series)</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="RefreshMetadata" name="RefreshMetadata" type="checkbox" is="emby-checkbox" />
+                                <span>Refresh Metadata</span>
+                            </label>
+                            <div class="fieldDescription">Trigger metadata refresh after importing items</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="SkipExistingItems" name="SkipExistingItems" type="checkbox" is="emby-checkbox" />
+                                <span>Skip Existing Items</span>
+                            </label>
+                            <div class="fieldDescription">Don't import items that already exist in Jellyfin</div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <button id="btnSave" is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                const pluginId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+                let page = null;
+                let form = null;
+                let fileInput = null;
+                let fileInfo = null;
+                let selUserId = null;
+                let chkRefreshMetadata = null;
+                let chkSkipExistingItems = null;
+                let txtMovieLibraryPath = null;
+                let txtTvLibraryPath = null;
+                let currentConfig = null;
+                let users = [];
+
+                function init() {
+                    page = document.querySelector('#TraktHistoryImporterConfigPage');
+                    form = document.querySelector('#TraktHistoryImporterConfigForm');
+                    fileInput = document.querySelector('#HistoryFileUpload');
+                    fileInfo = document.querySelector('#FileInfo');
+                    selUserId = document.querySelector('#UserId');
+                    chkRefreshMetadata = document.querySelector('#RefreshMetadata');
+                    chkSkipExistingItems = document.querySelector('#SkipExistingItems');
+                    txtMovieLibraryPath = document.querySelector('#MovieLibraryPath');
+                    txtTvLibraryPath = document.querySelector('#TvLibraryPath');
+
+                    if (!page || !form) {
+                        console.error('Page or form not found');
+                        return;
+                    }
+
+                    form.addEventListener('submit', saveConfig);
+                    fileInput.addEventListener('change', handleFileUpload);
+                    loadConfig();
+                }
+
+                async function loadUsers() {
+                    try {
+                        console.log('Loading users...');
+                        users = await window.ApiClient.getUsers();
+                        console.log('Users loaded:', users);
+                        selUserId.innerHTML = '<option value="">-- Select User --</option>';
+                        users.forEach(user => {
+                            const option = document.createElement('option');
+                            option.value = user.Id;
+                            option.textContent = user.Name;
+                            selUserId.appendChild(option);
+                        });
+                    } catch (e) {
+                        console.error('Error loading users:', e);
+                    }
+                }
+
+                function handleFileUpload(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = function(e) {
+                            document.getElementById('HistoryFileContent').value = e.target.result;
+                            fileInfo.textContent = 'File loaded: ' + file.name + ' (' + file.size + ' bytes)';
+                            fileInfo.style.display = 'block';
+                        };
+                        reader.readAsText(file);
+                    }
+                }
+
+                async function loadConfig() {
+                    Dashboard.showLoadingMsg();
+                    try {
+                        await loadUsers();
+                        
+                        const cfg = await window.ApiClient.getPluginConfiguration(pluginId);
+                        console.log('Config loaded:', cfg);
+                        currentConfig = cfg;
+
+                        if (cfg.HistoryFileContent) {
+                            fileInfo.textContent = 'History file content stored (' + (cfg.HistoryFileContent.length) + ' bytes)';
+                            fileInfo.style.display = 'block';
+                        }
+
+                        selUserId.value = cfg.UserId || '';
+                        txtMovieLibraryPath.value = cfg.MovieLibraryPath || '';
+                        txtTvLibraryPath.value = cfg.TvLibraryPath || '';
+                        chkRefreshMetadata.checked = cfg.RefreshMetadata !== false;
+                        chkSkipExistingItems.checked = cfg.SkipExistingItems !== false;
+                    } catch (e) {
+                        console.error(e);
+                    } finally {
+                        Dashboard.hideLoadingMsg();
+                    }
+                }
+
+                async function saveConfig(e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    try {
+                        const cfg = await window.ApiClient.getPluginConfiguration(pluginId);
+                        cfg.HistoryFileContent = document.getElementById('HistoryFileContent').value || '';
+                        cfg.HistoryFilePath = '';
+                        cfg.UserId = selUserId.value;
+                        cfg.MovieLibraryPath = txtMovieLibraryPath.value.trim();
+                        cfg.TvLibraryPath = txtTvLibraryPath.value.trim();
+                        cfg.RefreshMetadata = chkRefreshMetadata.checked;
+                        cfg.SkipExistingItems = chkSkipExistingItems.checked;
+
+                        // Validate required paths
+                        if (!cfg.MovieLibraryPath || !cfg.TvLibraryPath) {
+                            alert('Please enter both the Gelato Movies Path and Gelato TV Shows Path');
+                            Dashboard.hideLoadingMsg();
+                            return;
+                        }
+                        
+                        await window.ApiClient.updatePluginConfiguration(pluginId, cfg);
+                        Dashboard.processPluginConfigurationUpdateResult();
+                    } catch (e) {
+                        console.error(e);
+                    } finally {
+                        Dashboard.hideLoadingMsg();
+                    }
+                }
+
+                // Wait for document to be ready before finding the page element
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', function() {
+                        page = document.querySelector('#TraktHistoryImporterConfigPage');
+                        if (page) {
+                            page.addEventListener('pageshow', init);
+                        }
+                    });
+                } else {
+                    page = document.querySelector('#TraktHistoryImporterConfigPage');
+                    if (page) {
+                        page.addEventListener('pageshow', init);
+                    }
+                }
+            })();
+        </script>
+    </div>
+</body>
+</html>
